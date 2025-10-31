@@ -55,6 +55,10 @@ namespace miniapp {
       load_obj(fileName);
     else if (ext == ".binmesh")
       load_binmesh(fileName);
+    else if (ext == ".stl")
+      load_stl(fileName);
+    else if (ext == ".facet")
+      load_facet_file(fileName);
     else
       throw std::runtime_error("un-recognized or un-supported file extension '"+ext+"'");
   }
@@ -97,5 +101,120 @@ namespace miniapp {
                cudaMemcpyDefault);
   }
 
+
+  void Mesh::load_stl(const std::string& filename)
+  {
+    std::ifstream file(filename, std::ios::binary);
+    if (!file)
+    {
+      throw std::runtime_error("Could not open STL file: " + filename);
+    }
+
+    // Skip 80-byte header
+    char header[80];
+    file.read(header, 80);
+
+    // Read number of triangles
+    int numTriangles = 0;
+    file.read((char*)&numTriangles, sizeof(int));
+
+    vertices.reserve(numTriangles * 3);
+    indices.reserve(numTriangles);
+
+    for (int i = 0; i < numTriangles; ++i)
+    {
+      float v[4][3];  // normal + 3 vertices
+      unsigned short attribute;
+
+      // Read normal and 3 vertices, discard normal
+      file.read((char*)v, 4 * 3 * sizeof(float));
+
+      // Read attribute byte count (unused)
+      file.read((char*)&attribute, sizeof(unsigned short));
+
+      // Add vertices
+      int baseIndex = static_cast<int>(vertices.size());
+      vertices.push_back(vec3d(v[1][0], v[1][1], v[1][2]));
+      vertices.push_back(vec3d(v[2][0], v[2][1], v[2][2]));
+      vertices.push_back(vec3d(v[3][0], v[3][1], v[3][2]));
+
+      // Add triangle indices
+      indices.push_back(vec3i(baseIndex, baseIndex + 1, baseIndex + 2));
+    }
+  }
   
+  void Mesh::load_facet_file(const std::string& filename)
+  {
+    vertices.clear();
+
+    std::ifstream in(filename);
+    if (!in)
+    {
+      throw std::runtime_error("Could not open facet file: " + filename);
+    }
+
+    std::string line;
+
+    // Discard first line (string)
+    std::getline(in, line);
+
+    // Read second line (number of parts)
+    int numParts = 0;
+    std::getline(in, line);
+    numParts = std::stoi(line);
+    if (numParts != 1)
+      throw std::runtime_error("Only single-object facet files are supported");
+
+    // Discard third line (string)
+    std::getline(in, line);
+
+    // Discard fourth line (int, unused, expected to be zero)
+    std::getline(in, line);
+
+    // Read fifth line (number of vertices)
+    int numVertices = 0;
+    std::getline(in, line);
+    numVertices = std::stoi(line);
+
+    // Read numVertices lines, each with three doubles
+    for (int i = 0; i < numVertices; ++i)
+    {
+      double x, y, z;
+      in >> x >> y >> z;
+      vertices.push_back(vec3d(x, y, z));
+    }
+    // Read once more to burn off the newline after the last vertex
+    std::getline(in, line);
+
+    // Read number of subparts (expected to be 1 for these purposes)
+    int numSubparts = 0;
+    std::getline(in, line);
+    numSubparts = std::stoi(line);
+    if (numSubparts != 1)
+      throw std::runtime_error("Only single-subpart facet files are supported");
+
+    // Discard subpart description (string)
+    std::getline(in, line);
+
+    // Read number of facets
+    int numFacets = 0;
+    std::getline(in, line);
+    numFacets = std::stoi(line);
+
+    indices.clear();
+    // Read each facet's vertex connectivity
+    for (int i = 0; i < numFacets; ++i)
+    {
+      int i0, i1, i2, attrib1, attrib2;
+      in >> i0 >> i1 >> i2 >> attrib1 >> attrib2;
+      // Convert from 1-based to 0-based indexing
+      indices.push_back(vec3i(i0 - 1, i1 - 1, i2 - 1));
+    }
+
+    if (!in)
+      throw std::runtime_error("Error reading facet file: " + filename);
+
+    std::cout << "Done reading " << filename << std::endl;
+  }
+
 }

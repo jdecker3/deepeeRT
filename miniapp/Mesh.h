@@ -29,6 +29,8 @@ namespace miniapp {
   private:
     void load_binmesh(const std::string &fileName);
     void load_obj(const std::string &fileName);
+    void load_stl(const std::string &filename);
+    void load_facet_file(const std::string &filename);
   };
   
   /*! helper function that creates a mesh with a terrain-like shape,
